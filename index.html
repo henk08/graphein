@@ -1294,6 +1294,12 @@
 	  transform: translateX(-50%) translateY(0);
 	}
 	
+	.cm-md-comment { 
+	  color: var(--cm-quote); 
+	  opacity: 0.65; 
+	  font-style: italic; 
+	}
+	
 	.app-tooltip {
 	  display: none;
 	  position: fixed;
@@ -2003,6 +2009,7 @@
       <div class="cs-grid"><div class="cs-vis"><b>Bold</b></div><div class="cs-raw"><code>**Bold**</code></div></div>
       <div class="cs-grid"><div class="cs-vis"><i>Italic</i></div><div class="cs-raw"><code>*Italic*</code></div></div>
       <div class="cs-grid"><div class="cs-vis" style="border-left: 3px solid var(--text-color); padding-left: 5px; opacity: 0.8;">Quote</div><div class="cs-raw"><code>> Quote</code></div></div>
+	  <div class="cs-grid"><div class="cs-vis"><i>%% Comment</i></div><div class="cs-raw"><code>%% comment</code></div></div>
       <div class="cs-grid"><div class="cs-vis"><code>Code</code></div><div class="cs-raw"><code>``` code ```</code></div></div>
       
       <div class="cs-grid"><div class="cs-vis">White rule</div><div class="cs-raw"><code>&lt;br&gt;</code></div></div>
@@ -2083,6 +2090,10 @@
           return "md-math";
         }
         if (state.inMathBlock) { stream.skipToEnd(); return "md-math"; }
+		
+		if (stream.match(/^\s*%%.*/)) {
+          return "md-comment";
+        }
 
         // 3. Alleen als een regel echt de structuur van een tabel heeft
         if (stream.string.indexOf('|') !== -1) {
@@ -2883,6 +2894,45 @@
         } else {
           this.showAlert("Error", res ? res.error : "Failed to reset settings.");
         }
+      },
+	  
+	  
+	  stripComments(text) {
+        if (!text) return '';
+        const lines = text.split('\n');
+        let inCode = false;
+        let inMath = false;
+
+        for (let i = 0; i < lines.length; i++) {
+          const trimmed = lines[i].trim();
+
+          // Negeer %% binnen codeblokken (``` of ~~~)
+          if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+            inCode = !inCode;
+            continue;
+          }
+          if (inCode) continue;
+
+          // Negeer %% binnen wiskundeblokken ($$)
+          if (trimmed.startsWith('$$')) {
+            if (!inMath && (trimmed === '$$' || trimmed.indexOf('$$', 2) === -1)) {
+              inMath = true;
+            } else {
+              inMath = false;
+            }
+            continue;
+          }
+          if (inMath) {
+            if (trimmed.indexOf('$$') !== -1) inMath = false;
+            continue;
+          }
+
+          // Vervang comment-regel door een lege regel (behoudt regelnummers voor sync)
+          if (trimmed.startsWith('%%')) {
+            lines[i] = '';
+          }
+        }
+        return lines.join('\n');
       },
 	  
 	  stripFrontMatter(text) {
@@ -7020,6 +7070,7 @@
         tab.content = text;
 
         text = this.stripFrontMatter(text);
+		text = this.stripComments(text);
         let footnotesHtml = '';
         if (text.indexOf('[^') !== -1) {
           const fn = this.processFootnotes(text);
