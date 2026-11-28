@@ -2237,6 +2237,12 @@
         icon: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2H4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2 1 0 1 0 1 1 0 2-1 4-2 7z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2h-4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2 1 0 1 0 1 1 0 2-1 4-2 7z"/></svg>',
         action: (cm) => app.toggleLinePrefix(cm, '> ')
       },
+	  {
+        id: 'comment',
+        title: 'Comment / Uncomment',
+        icon: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>',
+        action: (cm) => app.toggleComment(cm)
+      },
       {
         id: 'header',
         type: 'dropdown',
@@ -3334,6 +3340,60 @@
         }
       } else {
         doc.replaceRange(base + targetPrefix + rest, { line: cur.line, ch: 0 }, { line: cur.line, ch: line.length });
+      }
+    },
+	
+	toggleComment(cm) {
+      const doc = cm.getDoc();
+
+      // OPTIE 1: Tekst geselecteerd (één of meerdere regels)
+      if (cm.somethingSelected()) {
+        const from = doc.getCursor('from');
+        let to = doc.getCursor('to');
+
+        // Als de selectie precies aan het begin van een nieuwe regel eindigt (ch === 0),
+        // tel die lege/volgende regel dan niet mee.
+        let endLine = to.line;
+        if (endLine > from.line && to.ch === 0) {
+          endLine--;
+        }
+
+        // Controleer of ergens tussen de geselecteerde regels een regel begint met %%
+        let anyCommentFound = false;
+        for (let l = from.line; l <= endLine; l++) {
+          if (/^\s*%%/.test(doc.getLine(l))) {
+            anyCommentFound = true;
+            break;
+          }
+        }
+
+        cm.operation(() => {
+          for (let l = from.line; l <= endLine; l++) {
+            const line = doc.getLine(l);
+            if (anyCommentFound) {
+              // Uncomment: verwijder %% (en eventuele enkele spatie direct erna) met behoud van inspringing
+              const match = line.match(/^(\s*)%%\s?/);
+              if (match) {
+                doc.replaceRange(match[1], { line: l, ch: 0 }, { line: l, ch: match[0].length });
+              }
+            } else {
+              // Comment: plaats '%% ' aan het begin van de regel
+              doc.replaceRange('%% ', { line: l, ch: 0 });
+            }
+          }
+        });
+        return;
+      }
+
+      // OPTIE 2: Geen selectie (huidige regel waar de cursor staat)
+      const cur = doc.getCursor();
+      const line = doc.getLine(cur.line);
+      const match = line.match(/^(\s*)%%\s?/);
+
+      if (match) {
+        doc.replaceRange(match[1], { line: cur.line, ch: 0 }, { line: cur.line, ch: match[0].length });
+      } else {
+        doc.replaceRange('%% ', { line: cur.line, ch: 0 });
       }
     },
 
